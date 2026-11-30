@@ -1,4 +1,7 @@
 import { defineAgent } from "@grok/agent-sdk";
+import { exigirNode } from "./lib/version-node";
+
+exigirNode();
 
 export default defineAgent({
   description:

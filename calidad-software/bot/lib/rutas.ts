@@ -8,7 +8,14 @@ export function raizProyecto(): string {
 
 export function esSecreto(ruta: string): boolean {
   const base = ruta.replace(/\\/g, "/").split("/").pop() ?? ruta;
-  return base === "credentials.json" || base === "id_rsa" || base.startsWith(".env") || base.endsWith(".pem");
+  return (
+    base === "credentials.json" ||
+    base === "id_rsa" ||
+    base === "id_ed25519" ||
+    base === ".npmrc" ||
+    base.startsWith(".env") ||
+    base.endsWith(".pem")
+  );
 }
 
 export function rutaDentro(raiz: string, relativo: string): string | undefined {

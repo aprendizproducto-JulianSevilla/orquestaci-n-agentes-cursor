@@ -3,9 +3,12 @@
   "private": true,
   "type": "module",
   "description": "Coordinador de calidad con analista, Dev y QA sobre repositorios locales y de GitHub.",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./tests/registrar.mjs --test tests/publicar-dictamen.test.ts tests/verificar-proyecto.test.ts",
+    "test": "node --experimental-strip-types --import ./tests/registrar.mjs --test tests/publicar-dictamen.test.ts tests/verificar-proyecto.test.ts tests/version-node.test.ts",
     "dev": "agent-sdk dev --no-playground"
   },
   "dependencies": {

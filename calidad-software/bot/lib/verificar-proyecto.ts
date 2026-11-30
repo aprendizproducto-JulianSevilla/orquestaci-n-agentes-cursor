@@ -75,6 +75,27 @@ function scriptDe(valor: unknown): string {
   return typeof test === "string" ? test.trim() : "";
 }
 
+const METACARACTER = /[\n\r;&|`$><]/;
+const EVAL_NODE = /(?:^|[\s;&|])node(?:\.exe)?\b[^\n\r]*?(?:\s-e(?:\s|"|'|=|$)|(?:\s|^)--eval(?:\s|"|'|=|$))/i;
+const COMANDO_DESTRUCTIVO = /(?:^|[\s;&|])(?:rm|del|format|shutdown)\b/i;
+const RUNNER_DIRECTO = /^(?:vitest|jest|mocha|tsc)(?:\s+\S+)*$/;
+const NODE_TEST = /^node(?:\.exe)?(?:\s+(?:--(?!eval(?:\s|=|$))[\w.-]+(?:=\S+)?|(?:\.\.?\/|[\w@])[\w./@+-]*\.(?:mjs|cjs|js)))*\s+--test(?:\s+\S+)*$/;
+
+export function scriptSeguro(script: string): boolean {
+  if (METACARACTER.test(script) || EVAL_NODE.test(script) || COMANDO_DESTRUCTIVO.test(script)) {
+    return false;
+  }
+  return RUNNER_DIRECTO.test(script) || NODE_TEST.test(script);
+}
+
+function cliNpm(raiz: string): string | undefined {
+  const candidatos = [
+    join(raiz, "node_modules", "npm", "bin", "npm-cli.js"),
+    join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
+  ];
+  return candidatos.find((ruta) => existsSync(ruta));
+}
+
 export async function verificarDirectorio(raiz: string, origen: string): Promise<VerificacionContrato> {
   let manifiesto = "";
   try {
@@ -91,9 +112,8 @@ export async function verificarDirectorio(raiz: string, origen: string): Promise
     }
   }
   const placeholder = /no test specified/i.test(script);
-  const peligroso = /(?:^|[;&|])\s*(?:rm|del|format|shutdown)\b/i.test(script);
   const existe = script.length > 0 && !placeholder;
-  const valido = existe && !peligroso;
+  const valido = existe && scriptSeguro(script);
   const tsconfig = existsSync(join(raiz, "tsconfig.json"));
   const tscJs = join(raiz, "node_modules", "typescript", "lib", "tsc.js");
   let compilacion: VerificacionContrato["compilacion"] = {
@@ -130,8 +150,9 @@ export async function verificarDirectorio(raiz: string, origen: string): Promise
     stderr: "",
     motivo: existe ? (valido ? "" : "script_no_seguro") : "sin_script",
   };
-  if (valido && existsSync(join(raiz, "node_modules"))) {
-    const corrida = await correr("npm", ["test", "--if-present", "--silent"], raiz, 60_000, true);
+  const cli = valido ? cliNpm(raiz) : undefined;
+  if (valido && existsSync(join(raiz, "node_modules")) && cli) {
+    const corrida = await correr(process.execPath, [cli, "test", "--if-present", "--silent"], raiz, 60_000, false);
     pruebas = {
       ...pruebas,
       ejecutado: true,
@@ -141,6 +162,8 @@ export async function verificarDirectorio(raiz: string, origen: string): Promise
       stderr: corrida.stderr,
       motivo: corrida.agotado ? "tiempo_agotado" : "",
     };
+  } else if (valido && existsSync(join(raiz, "node_modules"))) {
+    pruebas = { ...pruebas, motivo: "npm_no_disponible" };
   } else if (valido) {
     pruebas = { ...pruebas, motivo: "dependencias_no_instaladas" };
   }
