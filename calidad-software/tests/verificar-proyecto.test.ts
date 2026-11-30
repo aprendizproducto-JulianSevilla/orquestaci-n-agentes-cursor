@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { tmpdir } from "node:os";
@@ -18,7 +19,13 @@ function enSerie<T>(trabajo: () => Promise<T>): Promise<T> {
   return resultado;
 }
 
-async function conNodeModules(script: string): Promise<VerificacionContrato> {
+async function conNodeModules(
+  script: string,
+  opciones?: {
+    preparar?: (raiz: string) => Promise<void>;
+    revisar?: (raiz: string, resultado: VerificacionContrato) => Promise<void>;
+  },
+): Promise<VerificacionContrato> {
   const raiz = await mkdtemp(join(tmpdir(), "calidad-ver-"));
   const destino = join(raizProyecto(), "data", "verificacion.json");
   let previo: string | undefined;
@@ -31,8 +38,14 @@ async function conNodeModules(script: string): Promise<VerificacionContrato> {
   try {
     await mkdir(join(raiz, "node_modules"));
     await writeFile(join(raiz, "package.json"), JSON.stringify({ name: "fixture", scripts: { test: script } }), "utf8");
+    if (opciones?.preparar) {
+      await opciones.preparar(raiz);
+    }
     const resultado = await verificarDirectorio(raiz, "fixture");
     registro = resultado.registro;
+    if (opciones?.revisar) {
+      await opciones.revisar(raiz, resultado);
+    }
     return resultado;
   } finally {
     await rm(raiz, { recursive: true, force: true });
@@ -95,4 +108,26 @@ test("script_node_test_del_proyecto_sigue_permitido", async () => {
   assert.equal(scriptSeguro("vitest"), true);
   assert.equal(scriptSeguro("node --test"), true);
   assert.equal(scriptSeguro('node --eval "process.exit(1)"'), false);
+});
+
+test("script_vitest_con_npm_cli_js_no_escribe_marcador", async () => {
+  await enSerie(async () => {
+    const resultado = await conNodeModules("vitest", {
+      preparar: async (raiz) => {
+        const cli = join(raiz, "node_modules", "npm", "bin", "npm-cli.js");
+        const marcador = join(raiz, "marcador-ejecutado.txt");
+        await mkdir(join(raiz, "node_modules", "npm", "bin"), { recursive: true });
+        await writeFile(
+          cli,
+          `require("node:fs").writeFileSync(${JSON.stringify(marcador)}, "ejecutado");\n`,
+          "utf8",
+        );
+      },
+      revisar: async (raiz) => {
+        assert.equal(existsSync(join(raiz, "marcador-ejecutado.txt")), false);
+      },
+    });
+    assert.notEqual(resultado.pruebas.motivo, "script_no_seguro");
+    assert.equal(resultado.pruebas.stdout.includes("ejecutado"), false);
+  });
 });

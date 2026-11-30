@@ -6,15 +6,23 @@ export function raizProyecto(): string {
   return resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 }
 
+export function estaEnGit(ruta: string): boolean {
+  return ruta.replace(/\\/g, "/").split("/").some((parte) => parte === ".git");
+}
+
 export function esSecreto(ruta: string): boolean {
   const base = ruta.replace(/\\/g, "/").split("/").pop() ?? ruta;
   return (
+    estaEnGit(ruta) ||
     base === "credentials.json" ||
     base === "id_rsa" ||
     base === "id_ed25519" ||
+    base === "id_ecdsa" ||
+    base === "secrets.json" ||
     base === ".npmrc" ||
     base.startsWith(".env") ||
-    base.endsWith(".pem")
+    base.endsWith(".pem") ||
+    base.endsWith(".key")
   );
 }
 

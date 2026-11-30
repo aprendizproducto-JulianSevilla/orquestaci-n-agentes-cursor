@@ -21,10 +21,19 @@ export async function cargarPlan(): Promise<PlanDuplicadosContrato> {
   return planDuplicadosSchema.parse(await respuesta.json());
 }
 
+function cabecerasJson(): Record<string, string> {
+  const cabeceras: Record<string, string> = { "content-type": "application/json" };
+  const token = import.meta.env.VITE_CALIDAD_LIMPIEZA_TOKEN;
+  if (token) {
+    cabeceras.authorization = `Bearer ${token}`;
+  }
+  return cabeceras;
+}
+
 export async function eliminarDuplicados(): Promise<ResultadoDuplicados> {
   const respuesta = await fetch("/agent/v1/channels/limpieza/eliminar", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: cabecerasJson(),
     body: "{}",
   });
   if (!respuesta.ok) {
@@ -63,7 +72,7 @@ export async function guardarInstantanea(datos: InstantaneaContrato): Promise<vo
 export async function eliminarRuns(ids: string[]): Promise<ResultadoRuns> {
   const respuesta = await fetch("/agent/v1/channels/limpieza/eliminar-runs", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: cabecerasJson(),
     body: JSON.stringify({ ids }),
   });
   if (respuesta.status === 404) {

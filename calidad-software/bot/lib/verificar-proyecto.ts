@@ -88,12 +88,9 @@ export function scriptSeguro(script: string): boolean {
   return RUNNER_DIRECTO.test(script) || NODE_TEST.test(script);
 }
 
-function cliNpm(raiz: string): string | undefined {
-  const candidatos = [
-    join(raiz, "node_modules", "npm", "bin", "npm-cli.js"),
-    join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
-  ];
-  return candidatos.find((ruta) => existsSync(ruta));
+function cliNpm(): string | undefined {
+  const cli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+  return existsSync(cli) ? cli : undefined;
 }
 
 export async function verificarDirectorio(raiz: string, origen: string): Promise<VerificacionContrato> {
@@ -150,7 +147,7 @@ export async function verificarDirectorio(raiz: string, origen: string): Promise
     stderr: "",
     motivo: existe ? (valido ? "" : "script_no_seguro") : "sin_script",
   };
-  const cli = valido ? cliNpm(raiz) : undefined;
+  const cli = valido ? cliNpm() : undefined;
   if (valido && existsSync(join(raiz, "node_modules")) && cli) {
     const corrida = await correr(process.execPath, [cli, "test", "--if-present", "--silent"], raiz, 60_000, false);
     pruebas = {

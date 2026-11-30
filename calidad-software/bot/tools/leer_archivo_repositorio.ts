@@ -1,21 +1,43 @@
-import { readFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { lstat, readFile, stat } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
 import { repositorioDe, usarClon } from "../lib/clon-temporal";
 import { conRepositorio, elegirEntrada } from "../lib/entrada";
-import { esSecreto, rutaDentro } from "../lib/rutas";
+import { esSecreto, estaEnGit, rutaDentro } from "../lib/rutas";
 
 const MAX_LINEAS = 400;
 const MAX_BYTES = 1_000_000;
 
-async function leer(raiz: string, relativo: string, desde?: number, hasta?: number) {
-  if (esSecreto(relativo)) {
+async function enlaceEnLaRuta(raiz: string, full: string): Promise<boolean> {
+  const rel = relative(resolve(raiz), full);
+  if (rel === "" || rel.startsWith("..") || rel.startsWith(`..${sep}`)) {
+    return false;
+  }
+  let actual = resolve(raiz);
+  for (const parte of rel.split(sep)) {
+    actual = join(actual, parte);
+    try {
+      if ((await lstat(actual)).isSymbolicLink()) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function leer(raiz: string, relativo: string, desde?: number, hasta?: number) {
+  if (esSecreto(relativo) || estaEnGit(relativo)) {
     return { ok: false as const, motivo: "secreto" as const };
   }
   const full = rutaDentro(raiz, relativo);
   if (!full) {
     return { ok: false as const, motivo: "ruta_fuera_del_repositorio" as const };
+  }
+  if (await enlaceEnLaRuta(raiz, full)) {
+    return { ok: false as const, motivo: "enlace_simbolico" as const, archivo: relativo };
   }
   let info;
   try {

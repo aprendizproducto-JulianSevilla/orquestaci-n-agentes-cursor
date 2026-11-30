@@ -8,7 +8,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./tests/registrar.mjs --test tests/publicar-dictamen.test.ts tests/verificar-proyecto.test.ts tests/version-node.test.ts",
+    "test": "node --experimental-strip-types --import ./tests/registrar.mjs --test tests/publicar-dictamen.test.ts tests/verificar-proyecto.test.ts tests/version-node.test.ts tests/leer-archivo.test.ts tests/limpieza.test.ts",
     "dev": "agent-sdk dev --no-playground"
   },
   "dependencies": {
