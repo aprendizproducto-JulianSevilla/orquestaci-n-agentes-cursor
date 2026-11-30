@@ -13,21 +13,31 @@ import {
   type ResultadoRuns,
 } from "@contratos";
 
-export async function cargarPlan(): Promise<PlanDuplicadosContrato> {
-  const respuesta = await fetch("/agent/v1/channels/limpieza/plan");
-  if (!respuesta.ok) {
-    throw new Error("El agente no respondió el plan de duplicados.");
+function tokenLimpieza(): string {
+  const entorno = (import.meta as { env?: { VITE_CALIDAD_LIMPIEZA_TOKEN?: string } }).env;
+  const desdeVite = entorno?.VITE_CALIDAD_LIMPIEZA_TOKEN;
+  if (typeof desdeVite === "string" && desdeVite !== "") {
+    return desdeVite;
   }
-  return planDuplicadosSchema.parse(await respuesta.json());
+  const puente = (globalThis as { VITE_CALIDAD_LIMPIEZA_TOKEN?: string }).VITE_CALIDAD_LIMPIEZA_TOKEN;
+  return typeof puente === "string" ? puente : "";
 }
 
 function cabecerasJson(): Record<string, string> {
   const cabeceras: Record<string, string> = { "content-type": "application/json" };
-  const token = import.meta.env.VITE_CALIDAD_LIMPIEZA_TOKEN;
+  const token = tokenLimpieza();
   if (token) {
     cabeceras.authorization = `Bearer ${token}`;
   }
   return cabeceras;
+}
+
+export async function cargarPlan(): Promise<PlanDuplicadosContrato> {
+  const respuesta = await fetch("/agent/v1/channels/limpieza/plan", { headers: cabecerasJson() });
+  if (!respuesta.ok) {
+    throw new Error("El agente no respondió el plan de duplicados.");
+  }
+  return planDuplicadosSchema.parse(await respuesta.json());
 }
 
 export async function eliminarDuplicados(): Promise<ResultadoDuplicados> {
@@ -43,7 +53,7 @@ export async function eliminarDuplicados(): Promise<ResultadoDuplicados> {
 }
 
 export async function cargarAnalisis(): Promise<AnalisisDuplicadosContrato> {
-  const respuesta = await fetch("/agent/v1/channels/limpieza/duplicados-codigo");
+  const respuesta = await fetch("/agent/v1/channels/limpieza/duplicados-codigo", { headers: cabecerasJson() });
   if (!respuesta.ok) {
     throw new Error("No se pudo leer el análisis de duplicados.");
   }
@@ -51,7 +61,7 @@ export async function cargarAnalisis(): Promise<AnalisisDuplicadosContrato> {
 }
 
 export async function cargarMetricas(): Promise<MetricasContrato> {
-  const respuesta = await fetch("/agent/v1/channels/limpieza/metricas");
+  const respuesta = await fetch("/agent/v1/channels/limpieza/metricas", { headers: cabecerasJson() });
   if (!respuesta.ok) {
     throw new Error("No se pudieron leer las métricas.");
   }
@@ -61,7 +71,7 @@ export async function cargarMetricas(): Promise<MetricasContrato> {
 export async function guardarInstantanea(datos: InstantaneaContrato): Promise<void> {
   const respuesta = await fetch("/agent/v1/channels/limpieza/instantanea", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: cabecerasJson(),
     body: JSON.stringify(instantaneaSchema.parse(datos)),
   });
   if (!respuesta.ok) {

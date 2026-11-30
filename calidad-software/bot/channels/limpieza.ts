@@ -55,7 +55,11 @@ export default defineChannel({
   routes: [
     GET("/plan", {
       querySchema: z.object({}),
-      async handler() {
+      async handler(request) {
+        const denegado = autorizarLimpieza(request);
+        if (denegado) {
+          return denegado;
+        }
         const plan = planDuplicadosSchema.parse(await planDuplicados(sessionsDir));
         return Response.json(plan);
       },
@@ -76,31 +80,51 @@ export default defineChannel({
     }),
     GET("/metricas", {
       querySchema: z.object({}),
-      async handler() {
+      async handler(request) {
+        const denegado = autorizarLimpieza(request);
+        if (denegado) {
+          return denegado;
+        }
         return Response.json(await metricasActuales(sessionsDir));
       },
     }),
     GET("/duplicados-codigo", {
       querySchema: z.object({}),
-      async handler() {
+      async handler(request) {
+        const denegado = autorizarLimpieza(request);
+        if (denegado) {
+          return denegado;
+        }
         return Response.json(await leerAnalisis());
       },
     }),
     GET("/verificacion", {
       querySchema: z.object({}),
-      async handler() {
+      async handler(request) {
+        const denegado = autorizarLimpieza(request);
+        if (denegado) {
+          return denegado;
+        }
         return Response.json(await leerVerificacion());
       },
     }),
     GET("/historial", {
       querySchema: z.object({}),
-      async handler() {
+      async handler(request) {
+        const denegado = autorizarLimpieza(request);
+        if (denegado) {
+          return denegado;
+        }
         return Response.json(await leerHistorial());
       },
     }),
     POST("/instantanea", {
       bodySchema: instantaneaSchema,
-      async handler(_request, { body }) {
+      async handler(request, { body }) {
+        const denegado = autorizarLimpieza(request);
+        if (denegado) {
+          return denegado;
+        }
         return Response.json(await metricasActuales(sessionsDir, body));
       },
     }),
