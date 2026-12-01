@@ -54,6 +54,41 @@ async function reclamar(owner: string, repo: string, pull: number): Promise<bool
   });
 }
 
+function errorAmbiguo(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return true;
+  }
+  const estado = "status" in error ? Number(error.status) : Number.NaN;
+  if (estado === 408 || estado === 429 || (estado >= 500 && estado < 600)) {
+    return true;
+  }
+  if (estado >= 400 && estado < 500) {
+    return false;
+  }
+  const codigo = "code" in error ? String(error.code) : "";
+  if (/^(?:ETIMEDOUT|ECONNRESET|ECONNABORTED|EAI_AGAIN|ENOTFOUND|EPIPE|UND_ERR_)/.test(codigo)) {
+    return true;
+  }
+  const mensaje = error instanceof Error ? error.message : "";
+  return /timeout|timed out|socket hang up|network|fetch failed|aborted/i.test(mensaje);
+}
+
+function cuerpoDeReview(review: unknown): string {
+  if (!review || typeof review !== "object" || !("body" in review)) {
+    return "";
+  }
+  return typeof review.body === "string" ? review.body : "";
+}
+
+function dictamenYaPublicado(respuesta: unknown, summary: string): boolean {
+  const lista = Array.isArray(respuesta)
+    ? respuesta
+    : respuesta && typeof respuesta === "object" && "data" in respuesta && Array.isArray(respuesta.data)
+      ? respuesta.data
+      : [];
+  return lista.some((review) => cuerpoDeReview(review) === summary);
+}
+
 async function liberar(owner: string, repo: string, pull: number): Promise<void> {
   const clave = claveDe(owner, repo, pull);
   await encolar(clave, async () => {
@@ -89,6 +124,18 @@ export default defineTool({
       const octokit = await ctx.host.github.getOctokit(
         ref.host === undefined ? undefined : { host: ref.host },
       );
+      const listar = octokit.rest.pulls.listReviews;
+      if (typeof listar === "function") {
+        const existentes = await listar({
+          owner: ref.owner,
+          repo: ref.repo,
+          pull_number: ref.number,
+          per_page: 100,
+        });
+        if (dictamenYaPublicado(existentes, summary)) {
+          return { posted: false, motivo: "ya_publicado", verdict, event };
+        }
+      }
       await octokit.rest.pulls.createReview({
         owner: ref.owner,
         repo: ref.repo,
@@ -97,7 +144,9 @@ export default defineTool({
         body: summary,
       });
     } catch (error) {
-      await liberar(ref.owner, ref.repo, ref.number);
+      if (!errorAmbiguo(error)) {
+        await liberar(ref.owner, ref.repo, ref.number);
+      }
       throw error;
     }
     return {

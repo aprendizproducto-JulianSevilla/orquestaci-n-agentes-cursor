@@ -2,6 +2,8 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+const tokenLimpieza = process.env.CALIDAD_LIMPIEZA_TOKEN ?? "";
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -15,7 +17,10 @@ export default defineConfig({
       "/agent": {
         target: "http://127.0.0.1:3000",
         changeOrigin: true,
-        headers: { origin: "http://127.0.0.1:3000" },
+        headers: {
+          origin: "http://127.0.0.1:3000",
+          ...(tokenLimpieza ? { authorization: `Bearer ${tokenLimpieza}` } : {}),
+        },
         rewrite: (path) => path.replace(/^\/agent/, "/calidad-software"),
       },
     },

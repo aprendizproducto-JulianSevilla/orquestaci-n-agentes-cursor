@@ -13,23 +13,8 @@ import {
   type ResultadoRuns,
 } from "@contratos";
 
-function tokenLimpieza(): string {
-  const entorno = (import.meta as { env?: { VITE_CALIDAD_LIMPIEZA_TOKEN?: string } }).env;
-  const desdeVite = entorno?.VITE_CALIDAD_LIMPIEZA_TOKEN;
-  if (typeof desdeVite === "string" && desdeVite !== "") {
-    return desdeVite;
-  }
-  const puente = (globalThis as { VITE_CALIDAD_LIMPIEZA_TOKEN?: string }).VITE_CALIDAD_LIMPIEZA_TOKEN;
-  return typeof puente === "string" ? puente : "";
-}
-
 function cabecerasJson(): Record<string, string> {
-  const cabeceras: Record<string, string> = { "content-type": "application/json" };
-  const token = tokenLimpieza();
-  if (token) {
-    cabeceras.authorization = `Bearer ${token}`;
-  }
-  return cabeceras;
+  return { "content-type": "application/json" };
 }
 
 export async function cargarPlan(): Promise<PlanDuplicadosContrato> {

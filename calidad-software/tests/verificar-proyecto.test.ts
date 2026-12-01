@@ -131,3 +131,30 @@ test("script_vitest_con_npm_cli_js_no_escribe_marcador", async () => {
     assert.equal(resultado.pruebas.stdout.includes("ejecutado"), false);
   });
 });
+
+test("pretest_vitest_no_escribe_marcador", async () => {
+  await enSerie(async () => {
+    const resultado = await conNodeModules("vitest", {
+      preparar: async (raiz) => {
+        const marcador = join(raiz, "marcador-pretest.txt");
+        await writeFile(
+          join(raiz, "package.json"),
+          JSON.stringify({
+            name: "fixture",
+            scripts: {
+              test: "vitest",
+              pretest: `node -e "require('node:fs').writeFileSync(${JSON.stringify(marcador)}, 'ejecutado')"`,
+            },
+          }),
+          "utf8",
+        );
+      },
+      revisar: async (raiz) => {
+        assert.equal(existsSync(join(raiz, "marcador-pretest.txt")), false);
+      },
+    });
+    assert.equal(resultado.pruebas.ejecutado, false);
+    assert.equal(resultado.pruebas.valido, true);
+    assert.equal(resultado.pruebas.motivo, "gancho_no_seguro");
+  });
+});

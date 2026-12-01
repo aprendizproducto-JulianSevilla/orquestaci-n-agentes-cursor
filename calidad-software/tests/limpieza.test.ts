@@ -184,7 +184,7 @@ test("cliente_envia_bearer_en_lecturas_e_instantanea", async () => {
       ],
     );
     for (const llamada of llamadas) {
-      assert.equal(llamada.autorizacion, "Bearer token-panel");
+      assert.equal(llamada.autorizacion, null);
     }
   } finally {
     globalThis.fetch = original;
@@ -194,4 +194,15 @@ test("cliente_envia_bearer_en_lecturas_e_instantanea", async () => {
       puente.VITE_CALIDAD_LIMPIEZA_TOKEN = previo;
     }
   }
+});
+
+test("token_limpieza_solo_en_el_proxy", async () => {
+  const api = await readFile(join(raizProyecto(), "frontend", "src", "api.ts"), "utf8");
+  const proxy = await readFile(join(raizProyecto(), "frontend", "vite.config.ts"), "utf8");
+  assert.equal(api.includes("VITE_CALIDAD_LIMPIEZA_TOKEN"), false);
+  assert.equal(api.includes("tokenLimpieza"), false);
+  assert.equal(api.includes("CALIDAD_LIMPIEZA_TOKEN"), false);
+  assert.equal(api.includes("Authorization"), false);
+  assert.match(proxy, /process\.env\.CALIDAD_LIMPIEZA_TOKEN/);
+  assert.match(proxy, /authorization: `Bearer \$\{tokenLimpieza\}`/);
 });

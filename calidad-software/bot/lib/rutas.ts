@@ -19,6 +19,9 @@ export function esSecreto(ruta: string): boolean {
     base === "id_ed25519" ||
     base === "id_ecdsa" ||
     base === "secrets.json" ||
+    base === "secrets.yaml" ||
+    base === "secrets.yml" ||
+    base === "token.json" ||
     base === ".npmrc" ||
     base.startsWith(".env") ||
     base.endsWith(".pem") ||

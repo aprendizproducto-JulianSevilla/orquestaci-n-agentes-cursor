@@ -43,7 +43,7 @@ test("lectura_rechaza_id_ecdsa_secrets_json_y_git_config", async () => {
   const raiz = await mkdtemp(join(tmpdir(), "calidad-secretos-"));
   try {
     await mkdir(join(raiz, ".git"));
-    const archivos = ["id_ecdsa", "secrets.json", "claves/servidor.key", ".git/config"];
+    const archivos = ["id_ecdsa", "secrets.json", "secrets.yaml", "secrets.yml", "token.json", "claves/servidor.key", ".git/config"];
     await mkdir(join(raiz, "claves"));
     for (const relativo of archivos) {
       await writeFile(join(raiz, relativo), `secreto-de-${relativo}`, "utf8");

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { verificacionSchema, type VerificacionContrato } from "./contratos";
@@ -67,12 +67,79 @@ export function correr(bin: string, args: string[], cwd: string, timeoutMs: numb
   });
 }
 
-function scriptDe(valor: unknown): string {
-  if (!valor || typeof valor !== "object") return "";
+function scriptsDe(valor: unknown): Record<string, string> {
+  if (!valor || typeof valor !== "object") return {};
   const scripts = (valor as { scripts?: unknown }).scripts;
-  if (!scripts || typeof scripts !== "object") return "";
-  const test = (scripts as { test?: unknown }).test;
-  return typeof test === "string" ? test.trim() : "";
+  if (!scripts || typeof scripts !== "object") return {};
+  const resultado: Record<string, string> = {};
+  for (const [nombre, script] of Object.entries(scripts)) {
+    if (typeof script === "string") {
+      resultado[nombre] = script.trim();
+    }
+  }
+  return resultado;
+}
+
+function ganchosSeguros(scripts: Record<string, string>): boolean {
+  for (const nombre of ["pretest", "posttest"]) {
+    const gancho = scripts[nombre] ?? "";
+    if (gancho && !scriptSeguro(gancho)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function partirComando(script: string): { comando: string; args: string[] } | undefined {
+  const partes: string[] = [];
+  for (const coincidencia of script.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) {
+    partes.push(coincidencia[1] ?? coincidencia[2] ?? coincidencia[3] ?? "");
+  }
+  const comando = partes[0];
+  if (!comando) {
+    return undefined;
+  }
+  return { comando, args: partes.slice(1) };
+}
+
+function moduloDelBinario(raiz: string, nombre: string): string | undefined {
+  const manifiesto = join(raiz, "node_modules", nombre, "package.json");
+  if (!existsSync(manifiesto)) {
+    return undefined;
+  }
+  try {
+    const json = JSON.parse(readFileSync(manifiesto, "utf8")) as { bin?: string | Record<string, string> };
+    const bin = json.bin;
+    const relativo = typeof bin === "string" ? bin : bin?.[nombre];
+    if (!relativo) {
+      return undefined;
+    }
+    const absoluto = join(raiz, "node_modules", nombre, relativo);
+    return existsSync(absoluto) ? absoluto : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolverEjecutable(raiz: string, comando: string): { bin: string; prefijo: string[] } | undefined {
+  if (/^node(?:\.exe)?$/i.test(comando)) {
+    return { bin: process.execPath, prefijo: [] };
+  }
+  const nombre = comando.replace(/^.*[/\\]/, "").replace(/\.cmd$/i, "");
+  const directorio = join(raiz, "node_modules", ".bin");
+  const exe = join(directorio, process.platform === "win32" ? `${nombre}.exe` : nombre);
+  if (process.platform !== "win32" && existsSync(exe)) {
+    return { bin: exe, prefijo: [] };
+  }
+  if (process.platform === "win32" && existsSync(exe)) {
+    return { bin: exe, prefijo: [] };
+  }
+  const declarado = existsSync(join(directorio, nombre)) || existsSync(join(directorio, `${nombre}.cmd`));
+  if (!declarado && !existsSync(join(raiz, "node_modules", nombre))) {
+    return undefined;
+  }
+  const js = moduloDelBinario(raiz, nombre);
+  return js ? { bin: process.execPath, prefijo: [js] } : undefined;
 }
 
 const METACARACTER = /[\n\r;&|`$><]/;
@@ -100,14 +167,15 @@ export async function verificarDirectorio(raiz: string, origen: string): Promise
   } catch {
     manifiesto = "";
   }
-  let script = "";
+  let scripts: Record<string, string> = {};
   if (manifiesto) {
     try {
-      script = scriptDe(JSON.parse(manifiesto) as unknown);
+      scripts = scriptsDe(JSON.parse(manifiesto) as unknown);
     } catch {
-      script = "";
+      scripts = {};
     }
   }
+  const script = scripts.test ?? "";
   const placeholder = /no test specified/i.test(script);
   const existe = script.length > 0 && !placeholder;
   const valido = existe && scriptSeguro(script);
@@ -147,9 +215,11 @@ export async function verificarDirectorio(raiz: string, origen: string): Promise
     stderr: "",
     motivo: existe ? (valido ? "" : "script_no_seguro") : "sin_script",
   };
-  const cli = valido ? cliNpm() : undefined;
-  if (valido && existsSync(join(raiz, "node_modules")) && cli) {
-    const corrida = await correr(process.execPath, [cli, "test", "--if-present", "--silent"], raiz, 60_000, false);
+  const partido = valido ? partirComando(script) : undefined;
+  const ejecutable = partido ? resolverEjecutable(raiz, partido.comando) : undefined;
+  const hayDependencias = existsSync(join(raiz, "node_modules"));
+  if (valido && hayDependencias && ejecutable && partido) {
+    const corrida = await correr(ejecutable.bin, [...ejecutable.prefijo, ...partido.args], raiz, 60_000, false);
     pruebas = {
       ...pruebas,
       ejecutado: true,
@@ -159,8 +229,24 @@ export async function verificarDirectorio(raiz: string, origen: string): Promise
       stderr: corrida.stderr,
       motivo: corrida.agotado ? "tiempo_agotado" : "",
     };
-  } else if (valido && existsSync(join(raiz, "node_modules"))) {
-    pruebas = { ...pruebas, motivo: "npm_no_disponible" };
+  } else if (valido && hayDependencias && !ganchosSeguros(scripts)) {
+    pruebas = { ...pruebas, motivo: "gancho_no_seguro" };
+  } else if (valido && hayDependencias) {
+    const cli = cliNpm();
+    if (!cli) {
+      pruebas = { ...pruebas, motivo: "npm_no_disponible" };
+    } else {
+      const corrida = await correr(process.execPath, [cli, "test", "--ignore-scripts", "--if-present", "--silent"], raiz, 60_000, false);
+      pruebas = {
+        ...pruebas,
+        ejecutado: true,
+        codigo: corrida.codigo,
+        agotado: corrida.agotado,
+        stdout: corrida.stdout,
+        stderr: corrida.stderr,
+        motivo: corrida.agotado ? "tiempo_agotado" : "",
+      };
+    }
   } else if (valido) {
     pruebas = { ...pruebas, motivo: "dependencias_no_instaladas" };
   }
